@@ -5880,6 +5880,28 @@ interface OverlayOptions {
    * @since 1.9.0
    */
   strictToGameWindow?: boolean;
+
+  /**
+   * `true`&mdash;calling `focus()` on the window's `BrowserWindow` moves
+   * keyboard input from the game to the window, like
+   * {@link OverlayBrowserWindow.requestFocus}.
+   *
+   * By default `focus()` (and `show()`) never take keyboard input from the
+   * game: they only move focus between overlay windows, or work while the game
+   * is in exclusive mode. `show()` keeps that behavior even when this option is
+   * `true`; call `focus()` after `show()` to take the keyboard.
+   *
+   * When the request is not allowed (see
+   * {@link OverlayBrowserWindow.requestFocus}), `focus()` falls back to its
+   * default behavior. When `gameInputInfo.canInterceptInput` is `false` (the
+   * game hides its cursor), call {@link IOverwolfOverlayApi.enterExclusiveMode}
+   * first; `focus()` then takes the keyboard while exclusive mode is on.
+   *
+   * @default false
+   *
+   * @since 2.6.6
+   */
+  takeFocusFromGame?: boolean;
 }
 
 
@@ -6248,6 +6270,42 @@ export interface OverlayBrowserWindow {
    * ```
    */
   startDragging(): void;
+
+  /**
+   * Asks to move keyboard input from the game to this window, so the user can
+   * type without clicking the window first (for example, a search box opened
+   * from a hotkey).
+   *
+   * The window takes the keyboard only when it is visible, does not use
+   * `ignoreKeyboardInput` or `passthrough: 'passThrough'`, and either the game
+   * is in exclusive mode, or the game window has focus and its cursor can be
+   * controlled (`gameInputInfo.canInterceptInput` is `true`). Otherwise the
+   * request is ignored.
+   *
+   * When `gameInputInfo.canInterceptInput` is `false` (the game hides its
+   * cursor), call {@link IOverwolfOverlayApi.enterExclusiveMode} first; the
+   * request then works while exclusive mode is on.
+   *
+   * The window's `focus` event fires when it gets keyboard input. Keyboard
+   * input returns to the game when the window is hidden or closed, when
+   * `blur()` is called on its `BrowserWindow`, or when the user clicks the
+   * game.
+   *
+   * @example
+   * ```ts
+   * overlay.hotkeys.register(
+   *   { name: 'search', keyCode: 'KeyS', modifiers: { alt: true } },
+   *   (hotkey, state) => {
+   *     if (state !== 'pressed') return;
+   *     searchWindow.window.show();
+   *     searchWindow.requestFocus();
+   *   },
+   * );
+   * ```
+   *
+   * @since 2.6.6
+   */
+  requestFocus(): void;
 
 }
 
