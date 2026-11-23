@@ -341,6 +341,13 @@ interface IOverwolfUtilityApi {
    * Undoes `registerVulkanLayer()` for your app. Other ow-electron apps that
    * still use it are not affected.
    *
+   * @throws {@link UtilityApiError} not running as administrator - nothing was changed; call again as administrator
+   *
+   * @remarks
+   * If your app registered it while running as administrator and no other
+   * app did, this call needs administrator rights too. Without them it fails
+   * and changes nothing; call it again as administrator.
+   *
    * @returns Resolves when done.
    */
   unregisterVulkanLayer?(): Promise<void>;
