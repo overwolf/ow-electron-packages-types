@@ -315,8 +315,8 @@ interface IOverwolfUtilityApi {
    * black video.
    *
    * Call it once when your app starts, if your app records games. It shows no
-   * prompt and is safe to call every time; ow-electron apps share it, and the
-   * utility keeps it up to date.
+   * prompt and is safe to call every time. ow-electron apps share the layer,
+   * and the utility keeps it up to date.
    *
    * @throws {@link UtilityApiError} setup failed - log `err.message`
    *
@@ -338,15 +338,15 @@ interface IOverwolfUtilityApi {
   registerVulkanLayer?(): Promise<VulkanLayerStatus>;
 
   /**
-   * Undoes `registerVulkanLayer()` for your app. Other ow-electron apps that
-   * still use it are not affected.
+   * Undoes `registerVulkanLayer()` for your app. Other ow-electron apps are
+   * not affected.
    *
    * @throws {@link UtilityApiError} not running as administrator - nothing was changed; call again as administrator
    *
    * @remarks
-   * If your app registered it while running as administrator and no other
-   * app did, this call needs administrator rights too. Without them it fails
-   * and changes nothing; call it again as administrator.
+   * If your app registered it while running as administrator, this call needs
+   * administrator rights too. Without them it fails and changes nothing; call
+   * it again as administrator.
    *
    * @returns Resolves when done.
    */
