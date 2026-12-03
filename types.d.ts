@@ -4878,6 +4878,71 @@ interface CaptureReplayOptions {
 }
 
 /**
+ * When a recording's first video frame, and the first video frame of the file
+ * an event is about, were composited, on two clocks: UTC and the Windows
+ * QueryPerformanceCounter (QPC).
+ *
+ * The times are the frames' composite time: a time `t` (microseconds) in a file's
+ * timeline was composited at `fileFirstFrameUnixUs + t`; in the recording's first
+ * file (and in the full video) at `recordingFirstFrameUnixUs + t`.
+ *
+ * The UTC values compare with `Date.now() * 1000` taken on the same machine.
+ * Each is read when its own file starts: if Windows steps the wall clock during
+ * the recording, the UTC values differ from their QPC difference by that step.
+ * QPC is the steady clock to compare by.
+ *
+ * Every value is below 2^53 (QPC runs at 10 MHz on Windows 10 and later),
+ * so it is an exact `number`.
+ *
+ * @example
+ * ```ts
+ * recorder.on('recording-stopped', (args) => {
+ *   const timing = args.frameTiming;
+ *   if (!timing) {
+ *     return;
+ *   }
+ *   // an app event noted with Date.now() at eventMs, as a video time
+ *   const videoTimeMs = eventMs - timing.recordingFirstFrameUnixUs / 1000;
+ * });
+ * ```
+ *
+ * @see {@link RecordStopEventArgs}
+ * @see {@link SplitRecordArgs}
+ */
+interface FrameTiming {
+  /**
+   * QPC ticks per second (`QueryPerformanceFrequency`).
+   */
+  qpcFrequency: number;
+
+  /**
+   * The recording's first video frame (the first file's first frame),
+   * as raw QPC ticks. The same on every event of a recording.
+   */
+  recordingFirstFrameQpc: number;
+
+  /**
+   * The recording's first video frame, as UTC microseconds since 1970.
+   * The same on every event of a recording.
+   */
+  recordingFirstFrameUnixUs: number;
+
+  /**
+   * The first video frame of the file the event is about
+   * (on a split the file that closed, on stop the last file), as raw QPC ticks.
+   * `undefined` when that file has no first frame.
+   */
+  fileFirstFrameQpc?: number;
+
+  /**
+   * The first video frame of the file the event is about,
+   * as UTC microseconds since 1970.
+   * `undefined` when that file has no first frame.
+   */
+  fileFirstFrameUnixUs?: number;
+}
+
+/**
  * Information about a completed recording event,
  * including file path, status, error (if any), and stats.
  *
@@ -4959,10 +5024,19 @@ interface RecordStopEventArgs extends RecordEventArgs {
 
   /**
    * The epoch timestamp (in milliseconds) representing
-   * when the recording started.
+   * when the recording started, precise only to the whole second.
+   * Use `frameTiming` for the exact time.
    * `0` when OBS ended before the recording stopped (`ProcessTerminated`).
    */
   startTimeEpoch?: number;
+
+  /**
+   * When the recording's first video frame and the last file's first video frame
+   * were composited, to the microsecond.
+   * `undefined` when no frame was written (the recording never started,
+   * OBS ended before the recording stopped).
+   */
+  frameTiming?: FrameTiming;
 }
 
 /**
@@ -4996,9 +5070,18 @@ interface SplitRecordArgs extends RecordEventArgs {
   nextFilePath: string;
 
   /**
-   * Epoch timestamp (in milliseconds) of when the current split began.
+   * Epoch timestamp (in milliseconds) of when the current split began,
+   * precise only to the whole second.
+   * Use `frameTiming` for the exact time.
    */
   startTimeEpoch?: number;
+
+  /**
+   * When the recording's first video frame and this file's first video frame
+   * were composited, to the microsecond.
+   * `undefined` when the host had no first frame for the recording.
+   */
+  frameTiming?: FrameTiming;
 }
 
 /**
@@ -5024,7 +5107,8 @@ interface ReplayVideo extends RecordEventArgs {
   duration: number;
 
   /**
-   * Epoch UTC timestamp (in milliseconds) of when the replay started (first frame).
+   * Epoch UTC timestamp (in milliseconds) of when the replay started (first frame),
+   * precise only to the whole second.
    * `0` when OBS ended before the replay was saved (`ProcessTerminated`).
    */
   startTimeEpoch: number;
