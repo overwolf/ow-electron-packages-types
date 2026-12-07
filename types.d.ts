@@ -5109,9 +5109,20 @@ interface ReplayVideo extends RecordEventArgs {
   /**
    * Epoch UTC timestamp (in milliseconds) of when the replay started (first frame),
    * precise only to the whole second.
+   * Use `frameTiming` for the exact time.
    * `0` when OBS ended before the replay was saved (`ProcessTerminated`).
    */
   startTimeEpoch: number;
+
+  /**
+   * When the replay's first video frame was composited, to the microsecond.
+   * A replay is one file: the `recording*` and `file*` values are both its
+   * first frame, so a time `t` in the replay was composited at
+   * `recordingFirstFrameUnixUs + t`.
+   * `undefined` when no frame was written (the replay failed, or OBS ended
+   * before it was saved).
+   */
+  frameTiming?: FrameTiming;
 }
 
 /**
