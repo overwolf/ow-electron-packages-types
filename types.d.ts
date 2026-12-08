@@ -2277,6 +2277,16 @@ type kQuickSyncEncoderProfileHEVC = kNVENCEncoderProfileHEVC;
  */
 type kQuickSyncEncoderProfile264 = kNVENCEncoderProfile264;
 
+/**
+ * Specifies the supported AV1 encoder profiles for Intel Quick Sync Video.
+ *
+ * @example
+ * const profile: kQuickSyncEncoderProfileAV1 = 'main';
+ *
+ * @since 0.34.9
+ */
+type kQuickSyncEncoderProfileAV1 = 'main';
+
 
 
 
@@ -2342,6 +2352,51 @@ type kQuickSyncEncoderRateControl =
   | 'VBR'
   /** `ICQ` — Intelligent Constant Quality. Balances quality and bitrate automatically using an internal algorithm. */
   | 'ICQ';
+
+/**
+ * Latency modes for Intel Quick Sync Video encoders.
+ *
+ * | Value         | Description                             |
+ * | ------------- | --------------------------------------- |
+ * | `'ultra-low'` | Smallest encoder queue, lowest latency. |
+ * | `'low'`       | Reduced encoder queue.                  |
+ * | `'normal'`    | Default queue depth, best quality.      |
+ *
+ * @example
+ * const latency: kQuickSyncEncoderLatency = 'normal';
+ *
+ * @since 0.34.9
+ */
+type kQuickSyncEncoderLatency =
+  /** `ultra-low` — Smallest encoder queue, lowest latency. */
+  | 'ultra-low'
+  /** `low` — Reduced encoder queue. */
+  | 'low'
+  /** `normal` — Default queue depth, best quality. */
+  | 'normal';
+
+/**
+ * Rate control methods for the FFmpeg software AV1 encoders
+ * (`'ffmpeg_svt_av1'`, `'ffmpeg_aom_av1'`).
+ *
+ * | Value   | Description                      |
+ * | ------- | -------------------------------- |
+ * | `'CBR'` | Constant Bitrate.                |
+ * | `'CQP'` | Constant Quantization Parameter. |
+ * | `'VBR'` | Variable Bitrate.                |
+ *
+ * @example
+ * const rateControl: kFFmpegAV1EncoderRateControl = 'CQP';
+ *
+ * @since 0.34.9
+ */
+type kFFmpegAV1EncoderRateControl =
+  /** `CBR` — Constant Bitrate. */
+  | 'CBR'
+  /** `CQP` — Constant Quantization Parameter. */
+  | 'CQP'
+  /** `VBR` — Variable Bitrate. */
+  | 'VBR';
 
 /**
  * Defines the methods available for splitting video recordings.
@@ -3638,13 +3693,18 @@ interface VideoEncoderSettingsBase {
    * - `1` — Suitable for short replays or splitting, but more CPU/GPU intensive.
    *
    * Balances quality, file size, and streaming performance.
+   *
+   * Range: `0`–`10` for NVENC, AMF and the FFmpeg AV1 encoders; `0`–`20` for
+   * QuickSync and x264.
    */
   keyint_sec?: number;
 
   /**
    * Maximum bitrate in kilobits per second (kbps).
    *
-   * Caps the bitrate for encoders using variable bitrate modes (e.g., VBR).
+   * Caps the bitrate for encoders using variable bitrate modes. Read only by
+   * NVENC (`'VBR'` and `'CQVBR'`) and QuickSync (`'VBR'`); AMF, x264 and the
+   * FFmpeg AV1 encoders ignore it.
    */
   max_bitrate?: number;
 }
@@ -3678,6 +3738,20 @@ interface EncoderSettingsNVENC extends VideoEncoderSettingsBase {
    * @default 20
    */
   cqp?: number;
+
+  /**
+   * Target quality level for constant-quality VBR.
+   *
+   * Lower values yield higher quality. Only applies when
+   * {@link rate_control} is `'CQVBR'`, which uses {@link max_bitrate} as its
+   * cap.
+   *
+   * Range: `1`–`51` (`1`–`63` for AV1).
+   *
+   * @default 20
+   * @since 0.34.9
+   */
+  target_quality?: number;
 
   /**
    * Encoding quality preset.
@@ -3742,22 +3816,45 @@ interface EncoderSettingsNVENC extends VideoEncoderSettingsBase {
   split_encode?: 0 | 1 | 2 | 3 | 4 | 15;
 
   /**
-   * Enables psycho-visual tuning.
+   * Enables adaptive quantization (psycho-visual tuning).
    *
-   * Improves perceived visual quality by adjusting bit allocation.
+   * Improves perceived visual quality by spending bits where they are most
+   * visible.
    *
    * @default true
+   * @since 0.34.9
+   */
+  adaptive_quantization?: boolean;
+
+  /**
+   * @deprecated Use {@link adaptive_quantization} instead. The `obs_nvenc_*`
+   * encoders do not read this value.
    */
   psycho_aq?: boolean;
 
   /**
-   * Number of B-frames to use.
+   * Maximum number of B-frames to use.
    *
    * Controls the number of bidirectional frames between I/P frames.
+   * Range: `0` to what the GPU supports.
    *
-   * @default 2
+   * @default 2 (`0` on GPUs without B-frame support)
    */
   bf?: number;
+
+  /**
+   * Use B-frames as reference frames.
+   *
+   * - `0` — Disabled _(Default)_
+   * - `1` — Each B-frame
+   * - `2` — The middle B-frame only
+   *
+   * Offered by OBS for HEVC and AV1, on GPUs that support the mode.
+   *
+   * @default 0
+   * @since 0.34.9
+   */
+  bframe_ref_mode?: 0 | 1 | 2;
 
   /**
    * Enables dynamic B-frames (lookahead).
@@ -3765,32 +3862,48 @@ interface EncoderSettingsNVENC extends VideoEncoderSettingsBase {
    * If `true`, the encoder dynamically determines the number of B-frames up to `bf`.
    * Improves quality but increases GPU usage.
    *
-   * @default true
+   * @default true (on GPUs that support it)
    */
   lookahead?: boolean;
 
   /**
-   * Index of the GPU used for encoding.
+   * Index of the NVIDIA GPU used for encoding; `-1` lets NVENC pick.
    *
-   * Useful when multiple GPUs are installed.
+   * Only matters when more than one NVIDIA GPU is installed.
    *
-   * @default 0
+   * @default -1
+   * @since 0.34.9
+   */
+  device?: number;
+
+  /**
+   * @deprecated Use {@link device} instead. The `obs_nvenc_*` encoders do not
+   * read this value.
    */
   gpu?: number;
+
+  /**
+   * Custom NVENC options, space-separated `name=value` pairs of NVENC
+   * configuration fields.
+   *
+   * @example
+   * `"lookaheadDepth=16 level=5.2"`
+   *
+   * @since 0.34.9
+   */
+  opts?: string;
 
   /**
    * Encoding profile.
    *
    * Defines the encoding features and compatibility level.
-   * 
+   *
    * Common options include:
    * - `'baseline'`
    * - `'main'`
    * - `'high'`
-   * 
-   * @default 'main'
-   * 
-   * 
+   *
+   * @default 'high' for H.264, 'main' for HEVC and AV1
    */
   profile?: kNVENCEncoderProfile | string;
 }
@@ -3840,6 +3953,25 @@ interface EncoderSettingsNVENCHEVC extends EncoderSettingsNVENC {
    * @see {@link kNVENCEncoderProfileHEVC}
    */
   profile?: kNVENCEncoderProfileHEVC;
+}
+
+/**
+ * NVENC AV1 encoder settings.
+ *
+ * Extends `EncoderSettingsNVENC` with options specific to the AV1 codec.
+ *
+ * @see {@link EncoderSettingsNVENC}
+ * @since 0.34.9
+ */
+interface EncoderSettingsNVENCAV1 extends EncoderSettingsNVENC {
+  /**
+   * AV1 encoding profile.
+   *
+   * @default 'main'
+   *
+   * @see {@link kNVENCEncoderProfile}
+   */
+  profile?: kNVENCEncoderProfile;
 }
 
 /**
@@ -3947,6 +4079,7 @@ interface EncoderSettingsAMFAV1 extends EncoderSettingsAMF {
   /**
    * Controls the encoding preset, balancing speed and quality.
    *
+   * @default 'highQuality' ('balanced' above 1080p or above 60 fps)
    * @see kAMDEncoderPresetAV1
    */
   preset?: kAMDEncoderPresetAV1;
@@ -3974,6 +4107,7 @@ interface EncoderSettingsAMF264 extends EncoderSettingsAMF {
   /**
    * Defines the encoding preset used to balance quality and performance.
    *
+   * @default 'quality'
    * @see kAMDEncoderPreset
    */
   preset?: kAMDEncoderPreset;
@@ -3991,6 +4125,7 @@ interface EncoderSettingsAMFHVEC extends EncoderSettingsAMF {
    * Defines the encoding preset to use.
    * Presets control the trade-off between encoding speed and compression quality.
    *
+   * @default 'quality'
    * @see kAMDEncoderPreset
    */
   preset?: kAMDEncoderPreset;
@@ -4056,17 +4191,25 @@ interface EncoderSettingsQuickSync extends VideoEncoderSettingsBase {
    * Number of B-frames (bidirectional frames) used between reference frames.
    *
    * More B-frames can improve compression efficiency and video quality at the cost of increased latency and computational load.
+   * Range: `0`–`3`.
    *
    * @default 3
    */
   bframes?: number;
 
   /**
-   * Enables Intel’s subjective video enhancements, such as visual quality optimization for perceived clarity.
+   * Encoder latency mode.
    *
-   * May slightly improve image quality under certain conditions.
+   * Lower latency reduces the encoder's internal queue at some cost in quality.
    *
-   * @default true
+   * @default 'normal'
+   * @see kQuickSyncEncoderLatency
+   * @since 0.34.9
+   */
+  latency?: kQuickSyncEncoderLatency;
+
+  /**
+   * @deprecated The QuickSync encoders do not read this value.
    */
   enhancements?: boolean;
 }
@@ -4115,6 +4258,24 @@ interface EncoderSettingsQuickSyncHEVC extends EncoderSettingsQuickSync {
 }
 
 /**
+ * Configuration settings for AV1 video encoding using Intel Quick Sync.
+ *
+ * Extends {@link EncoderSettingsQuickSync} to include the AV1 profile.
+ *
+ * @see {@link EncoderSettingsQuickSync}
+ * @since 0.34.9
+ */
+interface EncoderSettingsQuickSyncAV1 extends EncoderSettingsQuickSync {
+  /**
+   * Specifies the AV1 encoding profile.
+   *
+   * @default 'main'
+   * @see {@link kQuickSyncEncoderProfileAV1}
+   */
+  profile?: kQuickSyncEncoderProfileAV1;
+}
+
+/**
  * Configuration options for the x264 software video encoder.
  *
  * Allows customization of encoding behavior including rate control, quality presets, profiles, and advanced tuning.
@@ -4126,7 +4287,7 @@ interface EncoderSettingsX264 extends VideoEncoderSettingsBase {
    * Specifies the rate control method for x264.
    * Common options include `'CBR'`, `'VBR'`, `'CRF'`, and `'ABR'`.
    *
-   * @default `rate_control`.
+   * @default 'CBR'
    *
    * @see {@link kX264EncoderRateControl}
    */
@@ -4194,10 +4355,56 @@ interface EncoderSettingsX264 extends VideoEncoderSettingsBase {
 }
 
 /**
+ * Configuration settings for the FFmpeg software AV1 encoders,
+ * `'ffmpeg_svt_av1'` and `'ffmpeg_aom_av1'`.
+ *
+ * These encoders are listed only when the host's FFmpeg build includes them.
+ *
+ * @see {@link VideoEncoderSettingsBase}
+ * @since 0.34.9
+ */
+interface EncoderSettingsFFmpegAV1 extends VideoEncoderSettingsBase {
+  /**
+   * Specifies the rate control method.
+   *
+   * @default 'CBR'
+   * @see {@link kFFmpegAV1EncoderRateControl}
+   */
+  rate_control?: kFFmpegAV1EncoderRateControl;
+
+  /**
+   * Constant Quantization Parameter (CQP) level.
+   *
+   * Sets a fixed quantizer for the entire stream. Only applies when
+   * {@link rate_control} is `'CQP'`.
+   *
+   * Range: `1`–`63`.
+   *
+   * @default 50
+   */
+  cqp?: number;
+
+  /**
+   * Speed preset, a number: higher is faster.
+   *
+   * Range: `6`–`12` for `'ffmpeg_svt_av1'`, `7`–`10` for `'ffmpeg_aom_av1'`.
+   *
+   * @default 8
+   */
+  preset?: number;
+
+  /**
+   * Custom FFmpeg encoder options, as space-separated `name=value` pairs.
+   */
+  ffmpeg_opts?: string;
+}
+
+/**
  * Configuration settings for the Intel QuickSync H.264 encoder.
  *
  * Allows selection of a specific H.264 encoding profile supported by QuickSync.
  *
+ * @deprecated Use {@link EncoderSettingsQuickSync264} instead.
  * @see {@link VideoEncoderSettingsBase}
  */
 interface EncoderSettingsQuickSyncH264 extends VideoEncoderSettingsBase {
