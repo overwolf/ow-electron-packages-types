@@ -5415,8 +5415,11 @@ interface IOverwolfRecordingApi {
    * Enables recording of Vulkan games. Without it a Vulkan game can record a
    * black video.
    *
-   * Call it once when your app starts. It shows no prompt and is safe to call
-   * every time.
+   * The registration stays in place across restarts and app updates, so your
+   * app needs to make it only once: check `getVulkanLayerStatus()` when your
+   * app starts and call this only when `registered` is `false`. The utility
+   * keeps the registered layer up to date on every start. The call shows no
+   * prompt, and calling it again is harmless.
    *
    * @returns A promise that resolves to the layer's status for your app.
    * @throws {@link UtilityApiError} setup failed - log `err.message`
@@ -5427,17 +5430,21 @@ interface IOverwolfRecordingApi {
    * Forwards to the utility package's `registerVulkanLayer()`: it is the same
    * registration, and it covers the overlay too.
    *
-   * Games that run as administrator are covered only when the call is made
-   * while your app runs as administrator, so call it then when you can - see
-   * {@link VulkanLayerStatus.coversElevatedGames}.
+   * Games that run as administrator are covered only after the call has been
+   * made once while your app runs as administrator. When your app runs as
+   * administrator and {@link VulkanLayerStatus.coversElevatedGames} is
+   * `false`, call it again.
    *
    * @example
    * ```ts
-   * try {
-   *   const status = await api.registerVulkanLayer();
-   *   console.log('Vulkan layer:', status);
-   * } catch (err) {
-   *   console.error('Vulkan layer setup failed:', (err as UtilityApiError).message);
+   * // runningAsAdmin: whether your app runs as administrator right now
+   * const status = await api.getVulkanLayerStatus();
+   * if (!status.registered || (runningAsAdmin && !status.coversElevatedGames)) {
+   *   try {
+   *     await api.registerVulkanLayer();
+   *   } catch (err) {
+   *     console.error('Vulkan layer setup failed:', (err as UtilityApiError).message);
+   *   }
    * }
    * ```
    */
