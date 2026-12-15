@@ -740,6 +740,46 @@ interface VideoEncoderInfo extends EncoderInfoBase {
   readonly vendorId?: kGpuVendorId;
 }
 
+/**
+ * Why a video encoder can't be used.
+ *
+ * - `'driverOutdated'`: the GPU driver is too old for the encoder. Prompt the
+ *   user to update the driver of the encoder's
+ *   {@link VideoEncoderInfo.vendorId}; {@link AdapterInfo.driver} gives the
+ *   version installed now.
+ * - `'failed'`: any other failure.
+ */
+type kVideoEncoderInvalidReason = 'driverOutdated' | 'failed';
+
+/**
+ * A video encoder with whether it can be used.
+ *
+ * @see {@link VideoInformation.encodersV2}
+ *
+ * @example
+ * const nvenc: VideoEncoderInfoV2 = {
+ *   name: 'NVIDIA NVENC H.264',
+ *   codec: 'h264',
+ *   type: 'obs_nvenc_h264_tex',
+ *   vendorId: 0x10DE,
+ *   valid: false,
+ *   invalidReason: 'driverOutdated'
+ * };
+ */
+interface VideoEncoderInfoV2 extends VideoEncoderInfo {
+  /**
+   * False when the encoder failed its test and can't be used for a capture.
+   */
+  readonly valid: boolean;
+
+  /**
+   * Why the encoder can't be used. Set only when {@link valid} is false.
+   *
+   * @see {@link kVideoEncoderInvalidReason}
+   */
+  readonly invalidReason?: kVideoEncoderInvalidReason;
+}
+
 
 /**
  * Information about a GPU adapter (graphics device).
@@ -937,9 +977,23 @@ interface VideoInformation {
   /**
    * A list of supported video encoders that can be used for recording or streaming.
    *
+   * @deprecated Use {@link encodersV2}. This lists only the valid encoders:
+   * the same as `encodersV2` filtered by `valid`.
+   *
    * @see VideoEncoderInfo
    */
   readonly encoders: VideoEncoderInfo[];
+
+  /**
+   * Every video encoder, each marked `valid`, with an `invalidReason` when it
+   * can't be used (for example `'driverOutdated'`, to prompt the user to
+   * update the GPU driver). Choose an encoder from the valid ones.
+   *
+   * Absent with a recorder older than this field.
+   *
+   * @see VideoEncoderInfoV2
+   */
+  readonly encodersV2?: VideoEncoderInfoV2[];
 
   /**
    * A list of GPU adapters available on the system.
@@ -4400,6 +4454,7 @@ interface RecordingAppOptions {
  * | `-994`  | `CaptureSourceNotFound`      | A game or window capture source's target process wasn't found. Retryable.        |
  * | `-993`  | `CaptureSourceCreationFailed`| OBS refused to create the capture source. Not retryable.                         |
  * | `-992`  | `OBSNotReady`                | OBS accepted the connection but its core isn't initialized yet. Retryable.       |
+ * | `-991`  | `VideoEncoderDriverOutdated` | The requested video encoder needs a newer GPU driver.                            |
  * | `-12`   | `SplitRecordingDisabled`     | Attempted to split recording when split recording is disabled.                   |
  * | `-11`   | `MissingOrInvalidParameters` | One or more required parameters are missing or invalid.                          |
  * | `-10`   | `NoActiveRecording`          | No active recording session found.                                               |
@@ -4431,6 +4486,7 @@ type ErrorCode =
   | -994  // A game or window capture source's target process wasn't found. Retryable. 'CaptureSourceNotFound'
   | -993  // OBS refused to create the capture source. 'CaptureSourceCreationFailed'
   | -992  // OBS accepted the connection but its core isn't initialized yet. Retryable. 'OBSNotReady'
+  | -991  // The requested video encoder needs a newer GPU driver. 'VideoEncoderDriverOutdated'
   | -12   // Attempted to split recording when split recording is disabled. 'SplitRecordingDisabled'
   | -11   // One or more required parameters are missing or invalid. 'MissingOrInvalidParameters'
   | -10   // No active recording session found. 'NoActiveRecording'
