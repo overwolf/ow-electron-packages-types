@@ -5355,6 +5355,66 @@ interface IOverwolfRecordingApi {
    */
   setSourceTransform(sourceTransform: SourceTransform): Promise<void>;
 
+  /**
+   * Enables recording of Vulkan games. Without it a Vulkan game can record a
+   * black video.
+   *
+   * Call it once when your app starts. It shows no prompt and is safe to call
+   * every time.
+   *
+   * @returns A promise that resolves to the layer's status for your app.
+   * @throws {@link UtilityApiError} setup failed - log `err.message`
+   * @throws `Error` the utility package is not loaded, or is older than 2.12.1
+   * @see {@link VulkanLayerStatus}
+   *
+   * @remarks
+   * Forwards to the utility package's `registerVulkanLayer()`: it is the same
+   * registration, and it covers the overlay too.
+   *
+   * Games that run as administrator are covered only when the call is made
+   * while your app runs as administrator, so call it then when you can - see
+   * {@link VulkanLayerStatus.coversElevatedGames}.
+   *
+   * @example
+   * ```ts
+   * try {
+   *   const status = await api.registerVulkanLayer();
+   *   console.log('Vulkan layer:', status);
+   * } catch (err) {
+   *   console.error('Vulkan layer setup failed:', (err as UtilityApiError).message);
+   * }
+   * ```
+   */
+  registerVulkanLayer(): Promise<VulkanLayerStatus>;
+
+  /**
+   * Undoes `registerVulkanLayer()` for your app. Other ow-electron apps are
+   * not affected.
+   *
+   * @returns A promise that resolves once the layer is unregistered.
+   * @throws {@link UtilityApiError} not running as administrator - nothing was changed; call again as administrator
+   * @throws `Error` the utility package is not loaded, or is older than 2.12.1
+   *
+   * @remarks
+   * Forwards to the utility package's `unregisterVulkanLayer()`.
+   *
+   * If your app registered it while running as administrator, this call needs
+   * administrator rights too. Without them it fails and changes nothing; call
+   * it again as administrator.
+   */
+  unregisterVulkanLayer(): Promise<void>;
+
+  /**
+   * Whether `registerVulkanLayer()` is in effect for your app. Forwards to
+   * the utility package's `getVulkanLayerStatus()`.
+   *
+   * @returns A promise that resolves to the layer's status for your app.
+   * Never rejects: when the utility package is not loaded, or is older than
+   * 2.12.1, both fields are `false`.
+   * @see {@link VulkanLayerStatus}
+   */
+  getVulkanLayerStatus(): Promise<VulkanLayerStatus>;
+
   /** @event Fired when a registered game is launched. */
   on(eventName: 'game-launched', listener: (gameInfo: GameInfo) => void): this;
 
