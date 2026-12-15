@@ -87,9 +87,11 @@ interface ElevatedInjectionCapability {
 }
 
 /**
- * The value a failed elevation call rejects with: `installHighElevationHelper()`,
- * `isHighElevationHelperInstalled()`, `canInjectElevated()`,
- * `installElevationBroker()` and `uninstallElevationBroker()`.
+ * The value a failed elevation or Vulkan layer call rejects with:
+ * `installHighElevationHelper()`, `isHighElevationHelperInstalled()`,
+ * `canInjectElevated()`, `installElevationBroker()`,
+ * `uninstallElevationBroker()`, `registerVulkanLayer()`,
+ * `unregisterVulkanLayer()` and `getVulkanLayerStatus()`.
  *
  * It is a plain object, not an `Error` instance: `err instanceof Error` is
  * `false`, and there is no stack trace.
@@ -296,12 +298,14 @@ interface IOverwolfUtilityApi {
   uninstallElevationBroker?(): Promise<void>;
 
   /**
-   * Enables recording of Vulkan games. Without it a Vulkan game can record a
-   * black video.
+   * Enables recording of Vulkan games, and the overlay's best support for
+   * them. Without it a Vulkan game can record a black video, and the overlay
+   * makes the game rebuild its swap chain when it attaches (a short hitch),
+   * or cannot draw at all in a game that does not rebuild it.
    *
-   * Call it once when your app starts, if your app records games. It shows no
-   * prompt and is safe to call every time. ow-electron apps share the layer,
-   * and the utility keeps it up to date.
+   * Call it once when your app starts, if your app records games or shows the
+   * overlay in games. It shows no prompt and is safe to call every time.
+   * ow-electron apps share the layer, and the utility keeps it up to date.
    *
    * @throws {@link UtilityApiError} setup failed - log `err.message`
    *
@@ -314,9 +318,9 @@ interface IOverwolfUtilityApi {
    * ```ts
    * try {
    *   const status = await api.registerVulkanLayer();
-   *   console.log('Vulkan recording support:', status);
+   *   console.log('Vulkan layer:', status);
    * } catch (err) {
-   *   console.error('Vulkan recording support failed:', (err as UtilityApiError).message);
+   *   console.error('Vulkan layer setup failed:', (err as UtilityApiError).message);
    * }
    * ```
    */
