@@ -10,6 +10,7 @@ import type {
   Size,
   WebContents,
   Display,
+  NativeImage,
   Rectangle
 } from 'electron';
 

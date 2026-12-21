@@ -1107,6 +1107,364 @@ interface IOverlayHotkeys {
   all(): IOverlayHotkey[];
 }
 
+/**
+ * Why game capture is unavailable.
+ *
+ * - `noActiveGame`&mdash;no game is injected.
+ * - `notInjected`&mdash;the game runs, but the overlay is not hooked into it
+ *   (an out-of-process overlay game, or injection has not completed).
+ * - `unsupportedGraphicsApi`&mdash;the game renders with an API that has no
+ *   capture producer (D3D9).
+ * - `producerUnavailable`&mdash;the game's capture producer could not start,
+ *   or the game has not presented its first frame yet.
+ * - `disabled`&mdash;game capture is turned off on this machine.
+ *
+ * @see {@link GameCaptureStatus.reason}.
+ *
+ * @since 2.9.2
+ */
+type GameCaptureUnavailableReason =
+  | "noActiveGame"
+  | "notInjected"
+  | "unsupportedGraphicsApi"
+  | "producerUnavailable"
+  | "disabled";
+
+/**
+ * Why GPU frames ({@link GameFrame}) cannot be delivered while screenshots
+ * and bitmaps still can.
+ *
+ * - `unsupportedElectron`&mdash;the running ow-electron has no
+ *   `sharedTexture` module (it needs 42.7.1 or later).
+ * - `gpuAdapterMismatch`&mdash;the game renders on another GPU than
+ *   Electron's GPU process, or the match could not be confirmed.
+ *
+ * @see {@link GameCaptureStatus.gpuFramesUnavailableReason}.
+ *
+ * @since 2.9.2
+ */
+type GameFrameUnavailableReason = "unsupportedElectron" | "gpuAdapterMismatch";
+
+/**
+ * The `code` of every error a capture method rejects with.
+ *
+ * @see {@link GameCaptureError}.
+ *
+ * @since 2.9.2
+ */
+type GameCaptureErrorCode =
+  | "noActiveGame"
+  | "captureUnavailable"
+  | "invalidOptions"
+  | "timeout"
+  | "cancelled"
+  | "gameExited"
+  | "deviceLost"
+  | "gpuAdapterMismatch"
+  | "unsupportedElectron"
+  | "busy"
+  | "internal";
+
+/**
+ * An `Error` from a capture method. `code` says what failed; the message is
+ * for people and may change.
+ *
+ * @since 2.9.2
+ */
+interface GameCaptureError extends Error {
+  readonly code: GameCaptureErrorCode;
+}
+
+/**
+ * The capture state of the active game, from
+ * {@link IOverwolfOverlayApi.getGameCaptureStatus}.
+ *
+ * @since 2.9.2
+ */
+interface GameCaptureStatus {
+  /** Whether screenshots and bitmaps can be captured. */
+  readonly available: boolean;
+
+  /** Why capture is unavailable; absent when it is available. */
+  readonly reason?: GameCaptureUnavailableReason;
+
+  /** How frames reach the overlay: `sharedTexture`, or `none`. */
+  readonly route: "sharedTexture" | "none";
+
+  /** The game's graphics API, e.g. `d3d11`, `d3d12`, `vulkan`, `opengl`. */
+  readonly graphics?: string;
+
+  /** The size of the game's frames, in pixels. */
+  readonly size?: Size;
+
+  /**
+   * Whether the game renders HDR. Captures of an HDR game are converted to
+   * 8-bit SDR without tone mapping.
+   */
+  readonly hdr: boolean;
+
+  /** Whether {@link GameFrame}s can be delivered. */
+  readonly gpuFramesAvailable: boolean;
+
+  /** Why GPU frames cannot be delivered; absent when they can. */
+  readonly gpuFramesUnavailableReason?: GameFrameUnavailableReason;
+}
+
+/**
+ * Options every capture method takes.
+ *
+ * @since 2.9.2
+ */
+interface GameCaptureOptions {
+  /**
+   * The region to capture, in the game's frame pixels. Clamped to the frame
+   * when it extends past an edge. Defaults to the whole frame.
+   */
+  rect?: Rectangle;
+
+  /**
+   * The output size, at most 7680x4320. Defaults to the size of `rect`. The
+   * region is scaled with filtering; the aspect ratio is not preserved.
+   */
+  size?: Size;
+
+  /**
+   * How long the call may stay pending, in milliseconds.
+   * @default 5000
+   */
+  timeoutMs?: number;
+
+  /** Cancels a pending call, which then rejects with `cancelled`. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The byte order of a {@link GameBitmap}: four bytes a pixel for `rgba` and
+ * `bgra`, one luminance byte (Rec. 709) for `gray8`.
+ *
+ * @since 2.9.2
+ */
+type GameBitmapFormat = "rgba" | "bgra" | "gray8";
+
+/**
+ * Options of {@link IOverwolfOverlayApi.captureGameBitmap}.
+ *
+ * @since 2.9.2
+ */
+interface GameBitmapOptions extends GameCaptureOptions {
+  /**
+   * @default 'rgba'
+   */
+  format?: GameBitmapFormat;
+}
+
+/**
+ * Raw pixels of a game frame, owned by the caller. Alpha is opaque.
+ *
+ * @since 2.9.2
+ */
+interface GameBitmap {
+  /** `stride * height` bytes, rows top to bottom with no padding. */
+  readonly data: Buffer;
+  readonly width: number;
+  readonly height: number;
+  /** Bytes per row: `width` times the bytes per pixel. */
+  readonly stride: number;
+  readonly format: GameBitmapFormat;
+  /** The game's frame counter; equal for captures served from one frame. */
+  readonly frameIndex: number;
+  /** When the game presented the frame, in microseconds (QPC). */
+  readonly timestamp: number;
+}
+
+/**
+ * The format of a {@link GameFrame}. A `gray8` frame is delivered as NV12:
+ * the luma plane holds the gray bytes and the chroma is neutral.
+ *
+ * @since 2.9.2
+ */
+type GameFrameFormat = "bgra" | "rgba" | "gray8";
+
+/**
+ * Options of {@link IOverwolfOverlayApi.captureGameFrame}.
+ *
+ * @since 2.9.2
+ */
+interface GameFrameOptions extends GameCaptureOptions {
+  /**
+   * @default 'bgra'
+   */
+  format?: GameFrameFormat;
+}
+
+/**
+ * The color space of a gray (NV12) {@link GameFrame}: full-range luma.
+ *
+ * @since 2.9.2
+ */
+interface GameFrameColorSpace {
+  readonly primaries: "bt709";
+  readonly transfer: "srgb";
+  readonly matrix: "bt709";
+  readonly range: "full";
+}
+
+/**
+ * A GPU texture shared with Electron. Pass it unchanged as `textureInfo` to
+ * `sharedTexture.importSharedTexture` (ow-electron 42.7.1 or later).
+ *
+ * @since 2.9.2
+ */
+interface GameFrameTextureInfo {
+  /** `nv12` for a `gray8` frame. */
+  readonly pixelFormat: "bgra" | "rgba" | "nv12";
+  /** Set for an `nv12` frame. */
+  readonly colorSpace?: GameFrameColorSpace;
+  /** The texture size; rounded down to even for an `nv12` frame. */
+  readonly codedSize: Size;
+  readonly visibleRect: Rectangle;
+  /** When the game presented the frame, in microseconds (QPC). */
+  readonly timestamp: number;
+  readonly handle: { readonly ntHandle: Buffer };
+}
+
+/**
+ * A game frame as a GPU texture, importable with Electron's `sharedTexture`
+ * module. The texture stays the frame's until it is released, so release
+ * every frame: an unreleased frame keeps a pool texture busy, and a stream
+ * stops delivering once `maxPendingFrames` are unreleased.
+ *
+ * **Release contract:** release only after the GPU work that read the texture
+ * has completed. In a renderer that draws it with WebGPU, await
+ * `device.queue.onSubmittedWorkDone()` before calling the imported texture's
+ * `release()`: on ow-electron 44.11 `release()` does not wait for WebGPU,
+ * and an earlier release lets the next frame overwrite the texture while it
+ * is still being read.
+ *
+ * @since 2.9.2
+ */
+interface GameFrame {
+  readonly textureInfo: GameFrameTextureInfo;
+
+  /** The game's frame counter. */
+  readonly frameIndex: number;
+
+  /** The region of the game's frame this texture was taken from. */
+  readonly sourceRect: Rectangle;
+
+  /** Whether the frame has been released. */
+  readonly released: boolean;
+
+  /**
+   * Returns the texture to the overlay. Idempotent. A frame that is garbage
+   * collected unreleased is released then, but do not rely on it.
+   */
+  release(): void;
+
+  /**
+   * Imports the texture with `sharedTexture.importSharedTexture`, releasing
+   * this frame once every process has released the import. Returns Electron's
+   * `SharedTextureImported`; name it as the type argument when your typings
+   * have it: `frame.importSharedTexture<Electron.SharedTextureImported>()`.
+   *
+   * @throws A {@link GameCaptureError} with code `unsupportedElectron` or
+   *   `gpuAdapterMismatch` (the GPU process restarted on another adapter), or
+   *   `internal` when the frame is already released.
+   */
+  importSharedTexture<T = { release(): void }>(): T;
+}
+
+/**
+ * Options of {@link IOverwolfOverlayApi.startGameFrameCapture}.
+ *
+ * @since 2.9.2
+ */
+interface GameFrameCaptureOptions
+  extends Omit<GameFrameOptions, "timeoutMs" | "signal"> {
+  /**
+   * Frames per second, 1 to 60.
+   * @default 30
+   */
+  frameRate?: number;
+
+  /**
+   * Unreleased frames the stream may hold, 1 to 8. Once reached, frames are
+   * dropped until one is released.
+   * @default 3
+   */
+  maxPendingFrames?: number;
+}
+
+/**
+ * Why a {@link GameFrameCapture} ended.
+ *
+ * - `stopped`&mdash;`stop()` was called.
+ * - `gameExited`&mdash;the game exited.
+ * - `deviceLost`&mdash;the game's or the overlay's GPU device was lost, or
+ *   the game's capture producer stopped.
+ * - `disabled`&mdash;the game's capture producer is incompatible.
+ *
+ * @since 2.9.2
+ */
+type GameFrameCaptureStopReason =
+  | "stopped"
+  | "gameExited"
+  | "deviceLost"
+  | "disabled";
+
+/**
+ * Counters of a {@link GameFrameCapture}.
+ *
+ * @since 2.9.2
+ */
+interface GameFrameCaptureStats {
+  /** Frames emitted. */
+  readonly delivered: number;
+  /** Frames skipped because `maxPendingFrames` were unreleased. */
+  readonly dropped: number;
+  /** Frames emitted and not yet released. */
+  readonly pending: number;
+}
+
+/**
+ * A stream of {@link GameFrame}s, from
+ * {@link IOverwolfOverlayApi.startGameFrameCapture}.
+ *
+ * @since 2.9.2
+ */
+interface GameFrameCapture {
+  /** Whether the stream has ended. */
+  readonly stopped: boolean;
+
+  /** Ends the stream; `stopped` then fires with `stopped`. Idempotent. */
+  stop(): void;
+
+  getStats(): GameFrameCaptureStats;
+
+  /** Fires for each frame. Release every frame. */
+  on(eventName: "frame", listener: (frame: GameFrame) => void): this;
+
+  /** Fires once, when the stream ends. */
+  on(
+    eventName: "stopped",
+    listener: (reason: GameFrameCaptureStopReason) => void,
+  ): this;
+
+  once(eventName: "frame", listener: (frame: GameFrame) => void): this;
+
+  once(
+    eventName: "stopped",
+    listener: (reason: GameFrameCaptureStopReason) => void,
+  ): this;
+
+  off(eventName: "frame", listener: (frame: GameFrame) => void): this;
+
+  off(
+    eventName: "stopped",
+    listener: (reason: GameFrameCaptureStopReason) => void,
+  ): this;
+}
+
 
 
 /**
@@ -1294,9 +1652,16 @@ interface IOverwolfOverlayApi extends EventEmitter {
   /**
    * Captures the current game frame and saves it to disk.
    *
-   * Only one screenshot can be in progress at a time. Calling this method
-   * while a previous capture is still pending will reject immediately —
-   * wait for the returned promise to settle before issuing the next call.
+   * In a game with a capture producer (D3D11, D3D12, OpenGL and Vulkan; see
+   * {@link IOverwolfOverlayApi.getGameCaptureStatus}) the game only hands
+   * over one frame: the overlay host encodes and writes the file, and calls
+   * made while another is pending are all served (since 2.9.2). Otherwise
+   * (D3D9, or capture turned off) the game captures and writes the image
+   * itself, and only one screenshot can be in progress at a time: a call
+   * made while a previous one is pending rejects immediately.
+   *
+   * For an image in memory rather than a file, use
+   * {@link IOverwolfOverlayApi.captureGameScreenshot}.
    *
    * The output format is resolved by precedence: an explicit `format`
    * argument wins; otherwise the extension already present in `filePath`
@@ -1320,12 +1685,15 @@ interface IOverwolfOverlayApi extends EventEmitter {
    * @throws `'no active game'` — the overlay is not currently injected into
    *   any game. Wait for the `game-injected` event before calling.
    * @throws `'screenshot already in progress'` — a previous capture has not
-   *   yet completed. Await the previous promise before calling again.
+   *   yet completed, in a game without a capture producer. Await the
+   *   previous promise before calling again.
    * @throws `'no active graphics device'` — the game has no active GPU
    *   device at this moment (e.g. the game window is minimized or in a
    *   device-lost state). Try again once the game is in the foreground.
    * @throws `'capture failed: <backend>'` — the GPU-side readback failed
    *   (e.g. staging texture creation, memory map, or WIC encode error).
+   *   With a capture producer, `<backend>` is the capture error's message,
+   *   e.g. when the game presents no frame for 5 seconds.
    *
    * @example
    * ```ts
@@ -1347,7 +1715,7 @@ interface IOverwolfOverlayApi extends EventEmitter {
    * });
    * ```
    */
-  takeScreenshot(filePath: string, format?: 'jpg' | 'bmp'): Promise<void>;
+  takeScreenshot(filePath: string, format?: 'jpg' | 'bmp'): Promise<string>;
 
   /**
    * Records a Windows per-executable GPU preference for this application, so
@@ -1486,6 +1854,198 @@ interface IOverwolfOverlayApi extends EventEmitter {
    * package is not loaded, or is older than 2.12.1, both fields are `false`.
    */
   getVulkanLayerStatus?(): Promise<VulkanLayerStatus>;
+
+  /**
+   * Returns the capture state of the active game: whether it can be captured
+   * and, if not, why; its graphics API and frame size; and whether
+   * {@link GameFrame}s (GPU textures) can be delivered.
+   *
+   * Served from state the overlay already holds; it never waits on the game.
+   * Listen to `game-capture-status-changed` to follow it.
+   *
+   * @returns The current {@link GameCaptureStatus}.
+   *
+   * @example
+   * ```ts
+   * const status = overlay.getGameCaptureStatus();
+   * if (!status.available) {
+   *   console.log('cannot capture:', status.reason); // e.g. 'noActiveGame'
+   * } else if (!status.gpuFramesAvailable) {
+   *   // Screenshots and bitmaps work; GPU frames do not.
+   *   console.log('no GPU frames:', status.gpuFramesUnavailableReason);
+   * }
+   * ```
+   *
+   * @since 2.9.2
+   */
+  getGameCaptureStatus(): GameCaptureStatus;
+
+  /**
+   * Captures the game as an Electron `NativeImage`: the game's own pixels,
+   * without the overlay, with opaque alpha.
+   *
+   * The game hands over one frame and goes on rendering; cropping, scaling
+   * and the readback run in the overlay host. Calls made together are served
+   * from the same frame.
+   *
+   * @param options - `rect` selects a region in the game's frame pixels
+   *   (clamped to the frame), `size` scales the result, `timeoutMs` (default
+   *   5000) bounds the wait and `signal` cancels it.
+   * @returns A promise that resolves to the image.
+   *
+   * @throws A {@link GameCaptureError}; `code` is one of `noActiveGame`,
+   *   `captureUnavailable` (see {@link GameCaptureStatus.reason}),
+   *   `invalidOptions`, `timeout` (the game presented no frame, e.g. while
+   *   minimized), `cancelled`, `gameExited`, `deviceLost`, `busy` or
+   *   `internal`.
+   *
+   * @example
+   * ```ts
+   * const image = await overlay.captureGameScreenshot({
+   *   rect: { x: 0, y: 0, width: 512, height: 256 },
+   * });
+   * await fs.promises.writeFile('corner.png', image.toPNG());
+   * ```
+   *
+   * @since 2.9.2
+   */
+  captureGameScreenshot(options?: GameCaptureOptions): Promise<NativeImage>;
+
+  /**
+   * Captures the game's raw pixels into a `Buffer` the caller owns: `rgba`
+   * (default), `bgra` or `gray8` (one luminance byte a pixel), rows packed
+   * top to bottom with opaque alpha.
+   *
+   * Useful for OCR, image matching and encoding of your own. Several bitmaps
+   * requested together come from the same game frame (equal `frameIndex`).
+   *
+   * @param options - As {@link IOverwolfOverlayApi.captureGameScreenshot},
+   *   plus `format`.
+   * @returns A promise that resolves to the {@link GameBitmap}.
+   *
+   * @throws A {@link GameCaptureError}, as for
+   *   {@link IOverwolfOverlayApi.captureGameScreenshot}.
+   *
+   * @example
+   * ```ts
+   * // A gray region for OCR: 512 * 256 bytes, stride 512.
+   * const bitmap = await overlay.captureGameBitmap({
+   *   rect: { x: 100, y: 40, width: 512, height: 256 },
+   *   format: 'gray8',
+   *   timeoutMs: 1000,
+   * });
+   * runOcr(bitmap.data, bitmap.width, bitmap.height, bitmap.stride);
+   *
+   * // Cancel a pending capture.
+   * const controller = new AbortController();
+   * const pending = overlay.captureGameBitmap({ signal: controller.signal });
+   * controller.abort(); // pending rejects with code 'cancelled'
+   * ```
+   *
+   * @since 2.9.2
+   */
+  captureGameBitmap(options?: GameBitmapOptions): Promise<GameBitmap>;
+
+  /**
+   * Captures the game as a GPU texture ({@link GameFrame}), with no copy to
+   * the CPU. Import it with Electron's `sharedTexture` module to draw it in a
+   * renderer with WebGPU, WebGL or a `<video>`, or to encode it on the GPU.
+   *
+   * Needs ow-electron 42.7.1 or later, and Electron's GPU process on the same
+   * GPU as the game (check {@link GameCaptureStatus.gpuFramesAvailable}).
+   * Where that fails, use {@link IOverwolfOverlayApi.captureGameBitmap} or
+   * {@link IOverwolfOverlayApi.captureGameScreenshot}, which always work.
+   *
+   * Release every frame (see {@link GameFrame} for the release contract).
+   * `frame.importSharedTexture()` releases it once every process has
+   * released the import.
+   *
+   * @param options - As {@link IOverwolfOverlayApi.captureGameScreenshot},
+   *   plus `format`: `bgra` (default), `rgba`, or `gray8`, delivered as NV12
+   *   with neutral chroma and an even size.
+   * @returns A promise that resolves to the {@link GameFrame}.
+   *
+   * @throws A {@link GameCaptureError}, as for
+   *   {@link IOverwolfOverlayApi.captureGameScreenshot}, plus
+   *   `unsupportedElectron` and `gpuAdapterMismatch`.
+   *
+   * @example
+   * ```ts
+   * // main process
+   * import { sharedTexture } from 'electron';
+   *
+   * const frame = await overlay.captureGameFrame({
+   *   size: { width: 640, height: 360 },
+   * });
+   * const imported =
+   *   frame.importSharedTexture<Electron.SharedTextureImported>();
+   * await sharedTexture.sendSharedTexture({
+   *   frame: win.webContents.mainFrame,
+   *   importedSharedTexture: imported,
+   * });
+   * imported.release(); // the renderer holds its own reference
+   *
+   * // renderer (WebGPU)
+   * sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture }) => {
+   *   const videoFrame = importedSharedTexture.getVideoFrame();
+   *   const texture = device.importExternalTexture({ source: videoFrame });
+   *   // ... draw with texture, device.queue.submit(...) ...
+   *   await device.queue.onSubmittedWorkDone(); // before release, always
+   *   videoFrame.close();
+   *   importedSharedTexture.release();
+   * });
+   * ```
+   *
+   * @since 2.9.2
+   */
+  captureGameFrame(options?: GameFrameOptions): Promise<GameFrame>;
+
+  /**
+   * Starts a stream of {@link GameFrame}s at up to `frameRate` frames per
+   * second (default 30, at most 60). The game is asked for frames only while
+   * a stream runs, at the rate of the fastest stream.
+   *
+   * The stream emits `frame` for each frame and `stopped` once, with the
+   * reason, when it ends. It holds at most `maxPendingFrames` (default 3, at
+   * most 8) unreleased frames and drops frames beyond that, so release each
+   * frame when done with it. The stream follows the game across resolution
+   * changes.
+   *
+   * @param options - As {@link IOverwolfOverlayApi.captureGameFrame}, plus
+   *   `frameRate` and `maxPendingFrames`; no `timeoutMs` or `signal`.
+   * @returns A promise that resolves to the running
+   *   {@link GameFrameCapture}.
+   *
+   * @throws A {@link GameCaptureError} with code `noActiveGame`,
+   *   `captureUnavailable`, `invalidOptions`, `unsupportedElectron` or
+   *   `gpuAdapterMismatch`.
+   *
+   * @example
+   * ```ts
+   * const capture = await overlay.startGameFrameCapture({ frameRate: 30 });
+   * capture.on('frame', async (frame) => {
+   *   const imported =
+   *     frame.importSharedTexture<Electron.SharedTextureImported>();
+   *   try {
+   *     await sharedTexture.sendSharedTexture({
+   *       frame: win.webContents.mainFrame,
+   *       importedSharedTexture: imported,
+   *     });
+   *   } finally {
+   *     imported.release();
+   *   }
+   * });
+   * capture.on('stopped', (reason) => console.log('stream ended:', reason));
+   * // ...
+   * capture.stop();
+   * console.log(capture.getStats()); // { delivered, dropped, pending }
+   * ```
+   *
+   * @since 2.9.2
+   */
+  startGameFrameCapture(
+    options?: GameFrameCaptureOptions,
+  ): Promise<GameFrameCapture>;
 
   /**
    * Fires when an internal error occurs within the overlay system.
@@ -1678,5 +2238,27 @@ interface IOverwolfOverlayApi extends EventEmitter {
   on(
     eventName: 'shared-texture-unavailable',
     listener: (reason: SharedTextureUnavailableReason) => void,
+  ): this;
+
+  /**
+   * Fires when any field of {@link IOverwolfOverlayApi.getGameCaptureStatus}
+   * changes: a game is injected or exits, its capture producer starts or
+   * fails, its frame size changes, or GPU frames become available or not.
+   *
+   * @param eventName - `game-capture-status-changed`
+   * @param listener - Callback with the new status.
+   *
+   * @example
+   * ```ts
+   * overlay.on('game-capture-status-changed', (status) => {
+   *   captureButton.disabled = !status.available;
+   * });
+   * ```
+   *
+   * @since 2.9.2
+   */
+  on(
+    eventName: 'game-capture-status-changed',
+    listener: (status: GameCaptureStatus) => void,
   ): this;
 }
