@@ -179,6 +179,8 @@ interface IOverwolfUtilityApi {
    *
    * If a game is installed on multiple platforms (e.g. both Steam and Epic Games),
    * each installation is returned as a separate `InstalledGameInfo` entry.
+   * These entries share the same `id`; their `path` differs, and each carries the
+   * store IDs known for it.
    *
    * @param filter - Optional. Configuration specifying which games to include in the scan.
    * @returns A promise that resolves to an array of `InstalledGameInfo` objects representing the installed games.
@@ -6147,7 +6149,7 @@ type InstalledGameInfo = {
 
   /**
    * The root folder where the game is installed.
-   * (when detected from steam or epic)
+   * (when detected from a game launcher, such as Steam or Epic)
    */
   installFolder?: string;
 
@@ -6160,6 +6162,18 @@ type InstalledGameInfo = {
    * The game's Epic Games store ID.
    */
   epicId?: string;
+
+  /**
+   * The game's Ubisoft Connect ID.
+   *
+   * Ubisoft Connect can also record a copy bought on another store, so a
+   * `scan()` entry with a `steamId` or `epicId` is that store's copy even when
+   * it has a `uplayId`. One with only a `uplayId` is usually a Ubisoft Connect
+   * copy.
+   *
+   * @since 2.10.11
+   */
+  uplayId?: string;
 
   /**
    * Name of the game.

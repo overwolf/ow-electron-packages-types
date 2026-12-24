@@ -163,6 +163,8 @@ interface IOverwolfUtilityApi {
    *
    * If a game is installed on multiple platforms (e.g. both Steam and Epic Games),
    * each installation is returned as a separate `InstalledGameInfo` entry.
+   * These entries share the same `id`; their `path` differs, and each carries the
+   * store IDs known for it.
    *
    * @param filter - Optional. Configuration specifying which games to include in the scan.
    * @returns A promise that resolves to an array of `InstalledGameInfo` objects representing the installed games.

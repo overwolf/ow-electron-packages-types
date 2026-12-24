@@ -142,7 +142,7 @@ type InstalledGameInfo = {
 
   /**
    * The root folder where the game is installed.
-   * (when detected from steam or epic)
+   * (when detected from a game launcher, such as Steam or Epic)
    */
   installFolder?: string;
 
@@ -155,6 +155,18 @@ type InstalledGameInfo = {
    * The game's Epic Games store ID.
    */
   epicId?: string;
+
+  /**
+   * The game's Ubisoft Connect ID.
+   *
+   * Ubisoft Connect can also record a copy bought on another store, so a
+   * `scan()` entry with a `steamId` or `epicId` is that store's copy even when
+   * it has a `uplayId`. One with only a `uplayId` is usually a Ubisoft Connect
+   * copy.
+   *
+   * @since 2.10.11
+   */
+  uplayId?: string;
 
   /**
    * Name of the game.
