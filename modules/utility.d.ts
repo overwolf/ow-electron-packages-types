@@ -84,6 +84,15 @@ interface ElevatedInjectionCapability {
    * elevated injection possible regardless of {@link accountCanElevate}.
    */
   readonly brokerInstalled: boolean;
+
+  /**
+   * `true` when the installed broker is older than the one in the running
+   * utility package. It keeps working; call `installElevationBroker()` again
+   * to update it, which prompts for UAC.
+   *
+   * @since 2.15.4
+   */
+  readonly brokerUpdateAvailable?: boolean;
 }
 
 /**
@@ -274,6 +283,9 @@ interface IOverwolfUtilityApi {
    * injects into elevated games for accounts that cannot reach HIGH
    * integrity, which is the only way an app running under a standard user
    * account can overlay an elevated game. Prompts for UAC once.
+   *
+   * Calling it again updates an installed broker, and prompts again. Do that
+   * when `canInjectElevated()` reports `brokerUpdateAvailable`.
    *
    * @throws {@link UtilityApiError} `exitCode 1223` — user cancelled the UAC prompt (ERROR_CANCELLED)
    * @throws {@link UtilityApiError} any other `exitCode` — installation failed
