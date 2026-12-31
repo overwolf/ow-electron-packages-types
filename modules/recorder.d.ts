@@ -4352,9 +4352,12 @@ type ObsHostMode = 'process' | 'dll';
  * | `starting`   | Start accepted, output not running yet - OBS waits for a capture source to hook. |
  * | `active`     | Running and producing frames.                                        |
  *
- * An output stays `starting` for as long as its capture source fails to hook,
- * with no timeout. Operations that need a running output - `captureReplay`,
- * `splitRecording` - fail with `CaptureSourceNotHooked` while it does.
+ * An output stays `starting` until a capture source hooks. Since 0.35.2, when
+ * the recorder gives up on hooking a game that still runs, and no other capture
+ * source is left to wait for, the output stops with `CaptureSourceNotHooked` and
+ * goes back to `idle`, whatever `autoShutdownOnGameExit`. Operations that need a
+ * running output - `captureReplay`, `splitRecording` - fail with
+ * `CaptureSourceNotHooked` while it is `starting`.
  *
  * @see {@link IOverwolfRecordingApi.getRecordingState}
  * @see {@link IOverwolfRecordingApi.getReplayState}
@@ -4450,7 +4453,7 @@ interface RecordingAppOptions {
  * | `-998`  | `ConnectionOBSError`         | Failed to connect to the OBS process.                                            |
  * | `-997`  | `AlreadyRunning`             | Operation attempted while recording is already running.                          |
  * | `-996`  | `ElevationHelperMissing`     | Elevated game capture requested while the High Elevation Helper isn't installed. |
- * | `-995`  | `CaptureSourceNotHooked`     | Output accepted by OBS but not running yet - waiting for a capture source.       |
+ * | `-995`  | `CaptureSourceNotHooked`     | Output accepted by OBS but not running yet - waiting for a capture source. As a stop reason: it never started, because no source hooked or the recorder gave up on hooking the game. |
  * | `-994`  | `CaptureSourceNotFound`      | A game or window capture source's target process wasn't found. Retryable.        |
  * | `-993`  | `CaptureSourceCreationFailed`| OBS refused to create the capture source. Not retryable.                         |
  * | `-992`  | `OBSNotReady`                | OBS accepted the connection but its core isn't initialized yet. Retryable.       |
@@ -4482,7 +4485,7 @@ type ErrorCode =
   | -998  // Failed to connect to the OBS process. 'ConnectionOBSError'
   | -997  // Operation attempted while recording is already running. 'AlreadyRunning'
   | -996  // Elevated game capture requested while the High Elevation Helper isn't installed. 'ElevationHelperMissing'
-  | -995  // Output accepted by OBS but not running yet - waiting for a capture source. 'CaptureSourceNotHooked'
+  | -995  // Output accepted by OBS but not running yet - waiting for a capture source, or stopped because none hooked. 'CaptureSourceNotHooked'
   | -994  // A game or window capture source's target process wasn't found. Retryable. 'CaptureSourceNotFound'
   | -993  // OBS refused to create the capture source. 'CaptureSourceCreationFailed'
   | -992  // OBS accepted the connection but its core isn't initialized yet. Retryable. 'OBSNotReady'
